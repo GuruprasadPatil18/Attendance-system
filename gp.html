@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Face Recognition Attendance System</title>
+    <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen p-6">
+    <!-- Instructions Banner -->
+    <div id="instructionBanner" class="max-w-7xl mx-auto mb-6 bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-lg">
+        <div class="flex">
+            <div class="flex-shrink-0">
+                <svg class="h-5 w-5 text-yellow-400" viewBox="0 0 20 20" fill="currentColor">
+                    <path fill-rule="evenodd" d="M8.257 3.099c.765-1.36 2.722-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
+                </svg>
+            </div>
+            <div class="ml-3">
+                <p class="text-sm text-yellow-700">
+                    <strong>Important:</strong> If camera access doesn't work in the artifact viewer, please save this as a .html file and open it directly in Chrome.
+                </p>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto">
+        <h1 class="text-4xl font-bold text-center text-indigo-900 mb-8">Face Recognition Attendance System</h1>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <!-- Video Feed Section -->
+            <div class="bg-white rounded-lg shadow-lg p-6">
+                <h2 class="text-2xl font-semibold text-gray-800 mb-4">Live Camera Feed</h2>
+                <div class="relative inline-block">
+                    <video id="video" width="640" height="480" autoplay muted class="rounded-lg border-4 border-indigo-200"></video>
+                    <canvas id="overlay" class="absolute top-0 left-0"></canvas>
+                </div>
+                <div id="loading" class="text-center mt-4 text-indigo-600 font-semibold">
+                    <div class="animate-pulse">Loading face detection models...</div>
+                </div>
+                <div id="status" class="text-center mt-4 text-green-600 font-semibold hidden">
+                    ✓ System Ready!
+                </div>
+
+                <!-- Attendance Portal Button -->
+                <div class="mt-6">
+                    <button 
+                        id="attendancePortalBtn" 
+                        class="w-full bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white font-bold py-4 px-6 rounded-lg transition duration-200 disabled:bg-gray-400 disabled:cursor-not-allowed shadow-lg transform hover:scale-105"
+                        disabled
+                    >
+                        🎯 ATTENDANCE PORTAL
+                    </button>
+                    <div id="portalMsg" class="text-center mt-3 font-semibold"></div>
+                </div>
+            </div>
+
+            <!-- Control Panel -->
+            <div class="space-y-6">
+                <!-- Enrollment Section -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <h2 class="text-2xl font-semibold text-gray-800 mb-4">Enroll New User</h2>
+                    <div class="space-y-4">
+                        <input 
+                            type="text" 
+                            id="nameInput" 
+                            placeholder="Enter user name" 
+                            class="w-full px-4 py-2 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-indigo-500"
+                        >
+                        <button 
+                            id="enrollBtn" 
+                            class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 px-6 rounded-lg transition duration-200 disabled:bg-gray-400 disabled:cursor-not-allowed"
+                        >
+                            Enroll Face
+                        </button>
+                        <div id="enrollMsg" class="text-sm text-center"></div>
+                    </div>
+                </div>
+
+                <!-- Enrolled Users List -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <h2 class="text-2xl font-semibold text-gray-800 mb-4">Enrolled Users</h2>
+                    <div class="text-sm text-gray-600 mb-2">Total: <span id="enrolledCount" class="font-semibold">0</span></div>
+                    <ul id="enrolledList" class="space-y-2 max-h-48 overflow-y-auto">
+                        <li class="text-gray-500 italic">No users enrolled yet</li>
+                    </ul>
+                </div>
+
+                <!-- Attendance Log -->
+                <div class="bg-white rounded-lg shadow-lg p-6">
+                    <h2 class="text-2xl font-semibold text-gray-800 mb-4">Attendance Log</h2>
+                    <div class="text-sm text-gray-600 mb-2">Present: <span id="attendanceCount" class="font-semibold">0</span></div>
+                    <ul id="attendanceLog" class="space-y-2 max-h-64 overflow-y-auto">
+                        <li class="text-gray-500 italic">No attendance recorded yet</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Notification Toast -->
+    <div id="notificationToast" class="hidden fixed top-4 right-4 z-50 max-w-md">
+        <div id="toastContent" class="rounded-lg shadow-2xl p-4 transform transition-all duration-300"></div>
+    </div>
+
+    <script>
+        const video = document.getElementById('video');
+        const canvas = document.getElementById('overlay');
+        const ctx = canvas.getContext('2d');
+        const loading = document.getElementById('loading');
+        const status = document.getElementById('status');
+        const nameInput = document.getElementById('nameInput');
+        const enrollBtn = document.getElementById('enrollBtn');
+        const enrollMsg = document.getElementById('enrollMsg');
+        const enrolledList = document.getElementById('enrolledList');
+        const enrolledCount = document.getElementById('enrolledCount');
+        const attendanceLog = document.getElementById('attendanceLog');
+        const attendanceCount = document.getElementById('attendanceCount');
+        const attendancePortalBtn = document.getElementById('attendancePortalBtn');
+        const portalMsg = document.getElementById('portalMsg');
+        const notificationToast = document.getElementById('notificationToast');
+        const toastContent = document.getElementById('toastContent');
+
+        let enrolledFaces = [];
+        let attendanceRecords = {};
+        let modelsLoaded = false;
+        let recognitionInterval = null;
+
+        // Show notification toast
+        function showNotification(message, type = 'success') {
+            const bgColor = type === 'success' ? 'bg-green-500' : type === 'error' ? 'bg-red-500' : 'bg-yellow-500';
+            const icon = type === 'success' ? '✅' : type === 'error' ? '❌' : '⚠️';
+            
+            toastContent.className = `${bgColor} text-white rounded-lg shadow-2xl p-4 transform transition-all duration-300`;
+            toastContent.innerHTML = `
+                <div class="flex items-center space-x-3">
+                    <span class="text-2xl">${icon}</span>
+                    <span class="font-semibold">${message}</span>
+                </div>
+            `;
+            
+            notificationToast.classList.remove('hidden');
+            
+            setTimeout(() => {
+                notificationToast.classList.add('hidden');
+            }, 4000);
+        }
+
+        // Load face-api models
+        async function loadModels() {
+            const MODEL_URL = 'https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.12/model/';
+            try {
+                await faceapi.nets.tinyFaceDetector.loadFromUri(MODEL_URL);
+                await faceapi.nets.faceLandmark68Net.loadFromUri(MODEL_URL);
+                await faceapi.nets.faceRecognitionNet.loadFromUri(MODEL_URL);
+                modelsLoaded = true;
+                loading.classList.add('hidden');
+                status.classList.remove('hidden');
+                enrollBtn.disabled = false;
+                attendancePortalBtn.disabled = false;
+                console.log('✓ Models loaded successfully');
+            } catch (error) {
+                loading.innerHTML = '<div class="text-red-600">Error loading face detection models. Please check your internet connection and refresh the page.</div>';
+                loading.classList.remove('animate-pulse');
+                console.error('Model loading error:', error);
+            }
+        }
+
+        // Start video stream
+        async function startVideo() {
+            try {
+                console.log('Requesting camera access...');
+                const stream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { 
+                        width: { ideal: 640 },
+                        height: { ideal: 480 },
+                        facingMode: 'user'
+                    } 
+                });
+                video.srcObject = stream;
+                video.onloadedmetadata = () => {
+                    canvas.width = video.videoWidth;
+                    canvas.height = video.videoHeight;
+                    console.log('✓ Camera started successfully');
+                };
+            } catch (error) {
+                let errorMsg = '';
+                let instruction = '';
+                
+                if (error.name === 'NotAllowedError') {
+                    errorMsg = '🚫 Camera Access Denied';
+                    instruction = `
+                        <div class="text-left mt-3 space-y-2">
+                            <p><strong>This might be an iframe restriction.</strong> Please try:</p>
+                            <ol class="list-decimal ml-5 space-y-1">
+                                <li>Copy this entire HTML code</li>
+                                <li>Save it as <code class="bg-gray-200 px-1 rounded">attendance.html</code></li>
+                                <li>Open the saved file in Chrome</li>
+                                <li>Allow camera access when prompted</li>
+                            </ol>
+                        </div>
+                    `;
+                } else if (error.name === 'NotFoundError') {
+                    errorMsg = '📷 No Camera Found';
+                    instruction = 'Please connect a camera device and refresh the page.';
+                } else if (error.name === 'NotReadableError') {
+                    errorMsg = '⚠️ Camera Already In Use';
+                    instruction = 'Please close other applications using the camera and refresh.';
+                } else {
+                    errorMsg = '❌ Camera Error';
+                    instruction = error.message || 'Please check your camera and permissions.';
+                }
+                
+                loading.innerHTML = `
+                    <div class="text-red-600 font-bold">${errorMsg}</div>
+                    <div class="text-sm text-gray-700 mt-2">${instruction}</div>
+                    <button onclick="location.reload()" class="mt-4 bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-2 px-6 rounded-lg">
+                        🔄 Retry
+                    </button>
+                `;
+                loading.classList.remove('animate-pulse');
+                console.error('Camera error:', error);
+            }
+        }
+
+        // Attendance Portal - Detect and Mark Attendance
+        attendancePortalBtn.addEventListener('click', async () => {
+            if (enrolledFaces.length === 0) {
+                showNotification('No users enrolled! Please enroll users first.', 'warning');
+                showPortalMessage('⚠️ Please enroll users first', 'text-yellow-600');
+                return;
+            }
+
+            attendancePortalBtn.disabled = true;
+            showPortalMessage('🔍 Detecting face...', 'text-blue-600');
+
+            try {
+                const detection = await faceapi
+                    .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+                    .withFaceLandmarks()
+                    .withFaceDescriptor();
+
+                if (detection) {
+                    const faceMatcher = new faceapi.FaceMatcher(
+                        enrolledFaces.map(f => new faceapi.LabeledFaceDescriptors(f.name, [f.descriptor])),
+                        0.6
+                    );
+
+                    const bestMatch = faceMatcher.findBestMatch(detection.descriptor);
+
+                    if (bestMatch.label !== 'unknown') {
+                        markAttendancePortal(bestMatch.label);
+                        showNotification(`Attendance marked for ${bestMatch.label}!`, 'success');
+                        showPortalMessage(`✅ Welcome, ${bestMatch.label}!`, 'text-green-600');
+                    } else {
+                        showNotification('Face not recognized! Please enroll first.', 'error');
+                        showPortalMessage('❌ Face not recognized', 'text-red-600');
+                    }
+                } else {
+                    showNotification('No face detected! Please position your face clearly.', 'error');
+                    showPortalMessage('❌ No face detected', 'text-red-600');
+                }
+            } catch (error) {
+                showNotification('Error detecting face. Please try again.', 'error');
+                showPortalMessage('❌ Detection error', 'text-red-600');
+                console.error('Portal detection error:', error);
+            }
+
+            setTimeout(() => {
+                attendancePortalBtn.disabled = false;
+            }, 2000);
+        });
+
+        // Enroll a new face
+        enrollBtn.addEventListener('click', async () => {
+            const name = nameInput.value.trim();
+            if (!name) {
+                showEnrollMessage('⚠️ Please enter a name', 'text-red-600');
+                return;
+            }
+
+            if (enrolledFaces.some(f => f.name === name)) {
+                showEnrollMessage('⚠️ User already enrolled', 'text-orange-600');
+                return;
+            }
+
+            enrollBtn.disabled = true;
+            showEnrollMessage('📸 Capturing face...', 'text-blue-600');
+
+            try {
+                const detection = await faceapi
+                    .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions())
+                    .withFaceLandmarks()
+                    .withFaceDescriptor();
+
+                if (detection) {
+                    enrolledFaces.push({
+                        name: name,
+                        descriptor: detection.descriptor
+                    });
+                    updateEnrolledList();
+                    showEnrollMessage('✅ Face enrolled successfully!', 'text-green-600');
+                    showNotification(`${name} enrolled successfully!`, 'success');
+                    nameInput.value = '';
+                } else {
+                    showEnrollMessage('❌ No face detected. Please position your face in front of the camera.', 'text-red-600');
+                }
+            } catch (error) {
+                showEnrollMessage('❌ Error enrolling face', 'text-red-600');
+                console.error('Enrollment error:', error);
+            }
+
+            enrollBtn.disabled = false;
+        });
+
+        // Update enrolled users list
+        function updateEnrolledList() {
+            enrolledCount.textContent = enrolledFaces.length;
+            
+            if (enrolledFaces.length === 0) {
+                enrolledList.innerHTML = '<li class="text-gray-500 italic">No users enrolled yet</li>';
+            } else {
+                enrolledList.innerHTML = enrolledFaces
+                    .map((f, i) => `<li class="bg-indigo-50 px-4 py-2 rounded-lg text-gray-800 flex justify-between items-center">
+                        <span>${i + 1}. ${f.name}</span>
+                    </li>`)
+                    .join('');
+            }
+        }
+
+        // Show enrollment message
+        function showEnrollMessage(msg, colorClass) {
+            enrollMsg.textContent = msg;
+            enrollMsg.className = `text-sm text-center font-semibold ${colorClass}`;
+            setTimeout(() => {
+                enrollMsg.textContent = '';
+            }, 4000);
+        }
+
+        // Show portal message
+        function showPortalMessage(msg, colorClass) {
+            portalMsg.textContent = msg;
+            portalMsg.className = `text-center mt-3 font-semibold text-lg ${colorClass}`;
+            setTimeout(() => {
+                portalMsg.textContent = '';
+            }, 4000);
+        }
+
+        // Mark attendance via portal
+        function markAttendancePortal(name) {
+            const now = new Date();
+            const timestamp = now.toLocaleTimeString();
+            const date = now.toLocaleDateString();
+            const dateTime = `${date} ${timestamp}`;
+            
+            // Check if already marked today
+            const today = new Date().toDateString();
+            if (attendanceRecords[name] && attendanceRecords[name].startsWith(today)) {
+                showNotification(`${name} already marked present today!`, 'warning');
+                showPortalMessage(`⚠️ Already marked present`, 'text-yellow-600');
+                return;
+            }
+
+            attendanceRecords[name] = dateTime;
+            
+            if (attendanceLog.querySelector('.italic')) {
+                attendanceLog.innerHTML = '';
+            }
+            
+            const li = document.createElement('li');
+            li.className = 'bg-green-50 px-4 py-3 rounded-lg text-gray-800 border-l-4 border-green-500 animate-pulse';
+            li.innerHTML = `
+                <div class="flex justify-between items-start">
+                    <div>
+                        <strong class="text-green-700">✓ ${name}</strong>
+                        <div class="text-xs text-gray-500 mt-1">📅 ${date}</div>
+                    </div>
+                    <span class="text-sm text-gray-600">🕐 ${timestamp}</span>
+                </div>
+            `;
+            attendanceLog.insertBefore(li, attendanceLog.firstChild);
+            attendanceCount.textContent = Object.keys(attendanceRecords).length;
+            
+            setTimeout(() => {
+                li.classList.remove('animate-pulse');
+            }, 2000);
+            
+            console.log(`✓ Attendance marked: ${name} at ${dateTime}`);
+        }
+
+        // Real-time face recognition (for visualization only)
+        async function onPlay() {
+            if (!modelsLoaded) return;
+
+            const displaySize = { width: video.videoWidth, height: video.videoHeight };
+            faceapi.matchDimensions(canvas, displaySize);
+
+            recognitionInterval = setInterval(async () => {
+                const detections = await faceapi
+                    .detectAllFaces(video, new faceapi.TinyFaceDetectorOptions())
+                    .withFaceLandmarks()
+                    .withFaceDescriptors();
+
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+                const resizedDetections = faceapi.resizeResults(detections, displaySize);
+
+                if (enrolledFaces.length > 0) {
+                    const faceMatcher = new faceapi.FaceMatcher(
+                        enrolledFaces.map(f => new faceapi.LabeledFaceDescriptors(f.name, [f.descriptor])),
+                        0.6
+                    );
+
+                    resizedDetections.forEach(detection => {
+                        const bestMatch = faceMatcher.findBestMatch(detection.descriptor);
+                        
+                        const box = detection.detection.box;
+                        const drawBox = new faceapi.draw.DrawBox(box, {
+                            label: bestMatch.toString(),
+                            boxColor: bestMatch.label === 'unknown' ? '#ff6b6b' : '#51cf66',
+                            lineWidth: 3
+                        });
+                        drawBox.draw(canvas);
+                    });
+                } else {
+                    faceapi.draw.drawDetections(canvas, resizedDetections);
+                }
+            }, 100);
+        }
+
+        // Initialize
+        enrollBtn.disabled = true;
+        attendancePortalBtn.disabled = true;
+        console.log('Initializing Face Recognition Attendance System...');
+        startVideo();
+        loadModels();
+        video.addEventListener('play', onPlay);
+    </script>
+</body>
+</html>
